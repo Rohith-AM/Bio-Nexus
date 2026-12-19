@@ -55,23 +55,57 @@
             to { transform: rotate(360deg); }
         }
 
+        /* Workspace 3-column layout */
+        .nt-main--mol {
+            max-width: 1360px !important;
+        }
+
+        .mol-workspace-grid {
+            display: flex;
+            gap: 16px;
+            align-items: flex-start;
+        }
+
+        .mol-side-panel {
+            width: 195px;
+            flex-shrink: 0;
+        }
+
+        .mol-center-panel {
+            flex: 1;
+            min-width: 0;
+        }
+
+        @media (max-width: 980px) {
+            .mol-workspace-grid {
+                flex-direction: column;
+            }
+            .mol-side-panel {
+                width: 100% !important;
+            }
+        }
+
         /* Control panel buttons */
         .view-btn {
             display: flex;
             align-items: center;
             gap: 10px;
-            padding: 10px 14px;
+            padding: 9px 12px;
             border-radius: var(--radius);
             background: var(--bg3);
             border: 1px solid var(--border);
             cursor: pointer;
-            transition: background 0.15s, border-color 0.15s;
+            transition: all 0.15s ease;
             width: 100%;
             color: var(--text);
             font-family: var(--font-sans);
             text-align: left;
         }
-        .view-btn:hover { background: var(--bg4); border-color: var(--border2); }
+        .view-btn:hover { 
+            background: var(--bg4); 
+            border-color: var(--border2); 
+            transform: translateY(-1px);
+        }
         .view-btn + .view-btn { margin-top: 6px; }
         .view-btn-icon {
             width: 32px;
@@ -83,9 +117,27 @@
             justify-content: center;
             flex-shrink: 0;
             color: var(--text2);
+            transition: all 0.15s ease;
         }
-        .view-btn-title { font-size: 13px; font-weight: 600; color: var(--text); }
-        .view-btn-sub   { font-size: 11px; color: var(--text3); margin-top: 1px; }
+        .view-btn-title { font-size: 13px; font-weight: 600; color: var(--text); line-height: 1.2; }
+        .view-btn-sub   { font-size: 11px; color: var(--text3); margin-top: 2px; line-height: 1.2; }
+
+        /* Active State */
+        .view-btn.active {
+            background: rgba(59, 130, 246, 0.14);
+            border-color: var(--tool-accent);
+        }
+        .view-btn.active .view-btn-icon {
+            background: var(--tool-accent);
+            color: #FFFFFF;
+            box-shadow: 0 0 10px rgba(59, 130, 246, 0.35);
+        }
+        .view-btn.active .view-btn-title {
+            color: #60A5FA;
+        }
+        .view-btn.active .view-btn-sub {
+            color: #93C5FD;
+        }
 
         /* Protein info cards */
         .info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
@@ -178,7 +230,7 @@
     </nav>
 
     <div class="nt-page">
-        <main class="nt-main nt-main--wide">
+        <main class="nt-main nt-main--wide nt-main--mol">
 
             <div class="nt-page-header">
                 <h1 class="nt-page-title">3D Protein Viewer</h1>
@@ -208,11 +260,108 @@
 
             <div class="nt-gap-lg"></div>
 
-            <!-- Main area: viewport + controls side by side -->
-            <div style="display:flex;gap:16px;align-items:flex-start">
+            <!-- 3-Column Balanced Studio Workspace -->
+            <div class="mol-workspace-grid">
 
-                <!-- Viewport column -->
-                <div style="flex:1;min-width:0">
+                <!-- Left Panel: ChimeraX / PyMOL Color & Surface Studio -->
+                <div id="palettePanel" class="hidden mol-side-panel">
+                    <div class="nt-card" style="padding:14px;">
+                        <p class="nt-card-title" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;">
+                            <span>Color Palette</span>
+                            <span style="font-size:9px;color:var(--tool-accent);font-weight:700;letter-spacing:0.04em;">CHIMERAX</span>
+                        </p>
+
+                        <button id="btn-col-spectrum" class="view-btn active" onclick="setColorScheme('spectrum')">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <circle cx="12" cy="12" r="9"/>
+                                    <path d="M12 3a9 9 0 0 0 0 18"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">Spectrum</div>
+                                <div class="view-btn-sub">Rainbow N → C</div>
+                            </div>
+                        </button>
+
+                        <button id="btn-col-ssPyMOL" class="view-btn" onclick="setColorScheme('ssPyMOL')">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M4 12c2-4 4-4 6 0s4 4 6 0 4-4 6 0"/>
+                                    <path d="M4 6c2-2 4-2 6 0s4 2 6 0 4-2 6 0"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">2° Structure</div>
+                                <div class="view-btn-sub">PyMOL α/β Sheets</div>
+                            </div>
+                        </button>
+
+                        <button id="btn-col-chain" class="view-btn" onclick="setColorScheme('chain')">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                                    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">Chain Subunit</div>
+                                <div class="view-btn-sub">By Subunit</div>
+                            </div>
+                        </button>
+
+                        <button id="btn-col-element" class="view-btn" onclick="setColorScheme('element')">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <circle cx="12" cy="12" r="3"/>
+                                    <circle cx="19" cy="5" r="2"/>
+                                    <circle cx="5" cy="19" r="2"/>
+                                    <path d="M10.5 10.5L6.5 17.5"/>
+                                    <path d="M13.5 13.5L17.5 6.5"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">Element CPK</div>
+                                <div class="view-btn-sub">Atomic Elements</div>
+                            </div>
+                        </button>
+
+                        <button id="btn-col-bfactor" class="view-btn" onclick="setColorScheme('bfactor')">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M14 14.76V3.5a2.5 2.5 0 0 0-5 0v11.26a4.5 4.5 0 1 0 5 0z"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">B-Factor</div>
+                                <div class="view-btn-sub">Mobility / Temp</div>
+                            </div>
+                        </button>
+
+                        <div class="nt-divider" style="margin:10px 0;"></div>
+
+                        <button id="btn-mode-surface" class="view-btn" onclick="toggleSurface()">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 18a8 8 0 1 1 8-8 8 8 0 0 1-8 8z"/>
+                                    <path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6z" stroke-dasharray="2 2"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">Mol Surface</div>
+                                <div id="surface-status-text" class="view-btn-sub">ChimeraX Mesh</div>
+                            </div>
+                        </button>
+                    </div>
+
+                    <div class="nt-gap"></div>
+                    <div class="nt-info" style="font-size:11px;line-height:1.45;">
+                        🧬 <strong>Palette:</strong> Switch between PyMOL secondary structure or multimeric chain subunit colorings.
+                    </div>
+                </div>
+
+                <!-- Center Column: Viewport & Molecular Details -->
+                <div class="mol-center-panel">
                     <div id="mol-viewport">
                         <div id="statusText">Enter a protein name or PDB ID to begin.</div>
                     </div>
@@ -224,12 +373,12 @@
                     </div>
                 </div>
 
-                <!-- Controls (hidden until loaded) -->
-                <div id="controlPanel" class="hidden" style="width:200px;flex-shrink:0">
-                    <div class="nt-card">
-                        <p class="nt-card-title">View Mode</p>
+                <!-- Right Panel: View Modes & Camera Controls (Original clean UI!) -->
+                <div id="controlPanel" class="hidden mol-side-panel">
+                    <div class="nt-card" style="padding:14px;">
+                        <p class="nt-card-title" style="margin-bottom:10px;">View Mode</p>
 
-                        <button class="view-btn" onclick="setCartoon()">
+                        <button id="btn-mode-cartoon" class="view-btn active" onclick="setDisplayMode('cartoon')">
                             <div class="view-btn-icon">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12c1.5-2 3.5-3 6-3s4.5 1 6 3"/><path d="M5 12c1.5 2 3.5 3 6 3s4.5-1 6-3"/></svg>
                             </div>
@@ -239,7 +388,7 @@
                             </div>
                         </button>
 
-                        <button class="view-btn" onclick="setStick()">
+                        <button id="btn-mode-stick" class="view-btn" onclick="setDisplayMode('stick')">
                             <div class="view-btn-icon">
                                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M7 5l10 14"/><path d="M17 5L7 19"/></svg>
                             </div>
@@ -249,9 +398,9 @@
                             </div>
                         </button>
 
-                        <button class="view-btn" onclick="setSphere()">
+                        <button id="btn-mode-sphere" class="view-btn" onclick="setDisplayMode('sphere')">
                             <div class="view-btn-icon">
-                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/></svg>
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="8" stroke-dasharray="2 2"/></svg>
                             </div>
                             <div>
                                 <div class="view-btn-title">Sphere</div>
@@ -259,7 +408,20 @@
                             </div>
                         </button>
 
-                        <div class="nt-divider"></div>
+                        <div class="nt-divider" style="margin:10px 0;"></div>
+
+                        <button id="btn-spin" class="view-btn" onclick="toggleSpin()">
+                            <div class="view-btn-icon">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+                                    <path d="M21.5 2v6h-6M2.5 22v-6h6"/>
+                                    <path d="M2 11.5a10 10 0 0 1 18.8-4.3L21.5 8M22 12.5a10 10 0 0 1-18.8 4.2L2.5 16"/>
+                                </svg>
+                            </div>
+                            <div>
+                                <div class="view-btn-title">Spin 3D</div>
+                                <div id="spin-status-text" class="view-btn-sub">Turntable</div>
+                            </div>
+                        </button>
 
                         <button class="view-btn" onclick="resetView()">
                             <div class="view-btn-icon">
@@ -283,8 +445,8 @@
                     </div>
 
                     <div class="nt-gap"></div>
-                    <div class="nt-info" style="font-size:11px">
-                        Hover the structure to see residue and secondary structure details.
+                    <div class="nt-info" style="font-size:11px;line-height:1.45;">
+                        Hover residue to see secondary structure, chain ID & atom details.
                     </div>
                 </div>
             </div>
@@ -295,6 +457,11 @@
     <script>
         let searchTimeout;
         let viewer;
+        let currentMode = 'cartoon';       // 'cartoon' | 'stick' | 'sphere'
+        let currentColor = 'spectrum';     // 'spectrum' | 'ssPyMOL' | 'chain' | 'element' | 'bfactor'
+        let isSurfaceOn = false;
+        let surfaceObj = null;
+        let isSpinning = false;
         
         // Curated Biological Dictionary for instant (0ms) offline/online resolution
         const CURATED_PROTEINS = [
@@ -750,9 +917,20 @@
                 url: uri,
                 success: function(data) {
                     statusEl.style.display = 'none';
-                    controlPanel.classList.remove('hidden');
+                    const palettePanel = document.getElementById('palettePanel');
+                    if (palettePanel) palettePanel.classList.remove('hidden');
+                    if (controlPanel) controlPanel.classList.remove('hidden');
                     viewer.addModel(data, "pdb");
-                    viewer.setStyle({}, { cartoon: { color: 'spectrum' } });
+
+                    // Reset spin and surface state on new model load
+                    if (isSpinning) {
+                        try { viewer.spin(false); } catch(e) {}
+                        isSpinning = false;
+                    }
+                    isSurfaceOn = false;
+                    surfaceObj = null;
+
+                    applyViewerStyle();
                     viewer.zoomTo();
 
                     let hoverLabel = null;
@@ -763,12 +941,14 @@
                                 let ssInfo = ssDict[atom.ss] ? ' · ' + ssDict[atom.ss] : '';
                                 let nucleic = ['A','T','G','C','U','DA','DT','DG','DC'];
                                 if (nucleic.includes(atom.resn)) ssInfo = ' · Nucleic Acid';
-                                let text = `${atom.resn} (${atom.elem})${ssInfo}`;
+                                let chainInfo = atom.chain ? ` · Chain ${atom.chain}` : '';
+                                let resiInfo = (atom.resi != null && atom.resi !== '') ? ` #${atom.resi}` : '';
+                                let text = `${atom.resn}${resiInfo} (${atom.elem})${ssInfo}${chainInfo}`;
                                 hoverLabel = viewer.addLabel(text, {
                                     position: atom,
-                                    backgroundColor: 'rgba(15,23,42,0.9)',
+                                    backgroundColor: 'rgba(15,23,42,0.92)',
                                     fontColor: 'white',
-                                    fontSize: 13,
+                                    fontSize: 12,
                                     borderThickness: 1,
                                     borderColor: '#3B82F6',
                                     borderRadius: 5,
@@ -784,7 +964,9 @@
                     fetchProteinInfo(pdbID);
                 },
                 error: function() {
-                    controlPanel.classList.add('hidden');
+                    const palettePanel = document.getElementById('palettePanel');
+                    if (palettePanel) palettePanel.classList.add('hidden');
+                    if (controlPanel) controlPanel.classList.add('hidden');
                     proteinInfo.classList.add('hidden');
                     if (viewer) { viewer.clear(); }
 
@@ -883,18 +1065,169 @@
             }
         }
 
-        function setCartoon() { if (viewer) { viewer.setStyle({}, {cartoon:{color:'spectrum'}}); viewer.render(); } }
-        function setStick()   { if (viewer) { viewer.setStyle({}, {stick:{}}); viewer.render(); } }
-        function setSphere()  { if (viewer) { viewer.setStyle({}, {sphere:{}}); viewer.render(); } }
+        function getStyleSpec(mode, color) {
+            let colorObj = {};
+            if (color === 'spectrum') {
+                colorObj = { color: 'spectrum' };
+            } else if (color === 'ssPyMOL') {
+                colorObj = { colorscheme: 'ssPyMOL' };
+            } else if (color === 'chain') {
+                colorObj = { colorscheme: 'chain' };
+            } else if (color === 'element') {
+                colorObj = { colorscheme: 'Jmol' };
+            } else if (color === 'bfactor') {
+                colorObj = { colorscheme: { prop: 'b', gradient: 'rwb', min: 10, max: 70 } };
+            }
+
+            let style = {};
+            if (mode === 'cartoon') {
+                style = { cartoon: { ...colorObj } };
+            } else if (mode === 'stick') {
+                style = { stick: { ...colorObj, radius: 0.22 } };
+            } else if (mode === 'sphere') {
+                style = { sphere: { ...colorObj, scale: 0.8 } };
+            }
+            return style;
+        }
+
+        function applyViewerStyle() {
+            if (!viewer) return;
+            const style = getStyleSpec(currentMode, currentColor);
+            viewer.setStyle({}, style);
+
+            if (isSurfaceOn) {
+                refreshSurface();
+            }
+            viewer.render();
+            updateUIButtons();
+        }
+
+        function refreshSurface() {
+            if (!viewer) return;
+            try {
+                if (viewer.removeAllSurfaces) {
+                    viewer.removeAllSurfaces();
+                } else if (surfaceObj && viewer.removeSurface) {
+                    viewer.removeSurface(surfaceObj);
+                    surfaceObj = null;
+                }
+
+                let surfType = ($3Dmol && $3Dmol.SurfaceType && $3Dmol.SurfaceType.MS !== undefined)
+                    ? $3Dmol.SurfaceType.MS
+                    : ($3Dmol && $3Dmol.SurfaceType && $3Dmol.SurfaceType.VDW !== undefined ? $3Dmol.SurfaceType.VDW : 1);
+
+                let surfOpts = { opacity: 0.70 };
+                if (currentColor === 'spectrum') {
+                    surfOpts.color = 'spectrum';
+                } else if (currentColor === 'ssPyMOL') {
+                    surfOpts.colorscheme = 'ssPyMOL';
+                } else if (currentColor === 'chain') {
+                    surfOpts.colorscheme = 'chain';
+                } else if (currentColor === 'element') {
+                    surfOpts.colorscheme = 'Jmol';
+                } else if (currentColor === 'bfactor') {
+                    surfOpts.colorscheme = { prop: 'b', gradient: 'rwb', min: 10, max: 70 };
+                }
+                surfaceObj = viewer.addSurface(surfType, surfOpts);
+            } catch(err) {
+                console.warn('Surface rendering notice:', err);
+            }
+        }
+
+        function toggleSurface() {
+            if (!viewer) return;
+            isSurfaceOn = !isSurfaceOn;
+            if (isSurfaceOn) {
+                refreshSurface();
+            } else {
+                if (viewer.removeAllSurfaces) {
+                    try { viewer.removeAllSurfaces(); } catch(e) {}
+                } else if (surfaceObj && viewer.removeSurface) {
+                    try { viewer.removeSurface(surfaceObj); } catch(e) {}
+                }
+                surfaceObj = null;
+            }
+            viewer.render();
+            updateUIButtons();
+        }
+
+        function toggleSpin() {
+            if (!viewer) return;
+            isSpinning = !isSpinning;
+            if (isSpinning) {
+                viewer.spin('y', 1);
+            } else {
+                viewer.spin(false);
+            }
+            updateUIButtons();
+        }
+
+        function setDisplayMode(mode) {
+            currentMode = mode;
+            applyViewerStyle();
+        }
+
+        function setColorScheme(color) {
+            currentColor = color;
+            applyViewerStyle();
+        }
+
+        function setCartoon() { setDisplayMode('cartoon'); }
+        function setStick()   { setDisplayMode('stick'); }
+        function setSphere()  { setDisplayMode('sphere'); }
         function resetView()  { if (viewer) { viewer.zoomTo(); viewer.render(); } }
 
+        function updateUIButtons() {
+            const modeCartoon = document.getElementById('btn-mode-cartoon');
+            const modeStick   = document.getElementById('btn-mode-stick');
+            const modeSphere  = document.getElementById('btn-mode-sphere');
+            if (modeCartoon) modeCartoon.classList.toggle('active', currentMode === 'cartoon');
+            if (modeStick)   modeStick.classList.toggle('active', currentMode === 'stick');
+            if (modeSphere)  modeSphere.classList.toggle('active', currentMode === 'sphere');
+
+            const surfBtn  = document.getElementById('btn-mode-surface');
+            const surfText = document.getElementById('surface-status-text');
+            if (surfBtn) surfBtn.classList.toggle('active', isSurfaceOn);
+            if (surfText) surfText.textContent = isSurfaceOn ? 'Active (0.70)' : 'ChimeraX Mesh';
+
+            const colBtns = {
+                'spectrum': document.getElementById('btn-col-spectrum'),
+                'ssPyMOL':  document.getElementById('btn-col-ssPyMOL'),
+                'chain':    document.getElementById('btn-col-chain'),
+                'element':  document.getElementById('btn-col-element'),
+                'bfactor':  document.getElementById('btn-col-bfactor')
+            };
+            Object.keys(colBtns).forEach(k => {
+                if (colBtns[k]) colBtns[k].classList.toggle('active', currentColor === k);
+            });
+
+            const spinBtn  = document.getElementById('btn-spin');
+            const spinText = document.getElementById('spin-status-text');
+            if (spinBtn) spinBtn.classList.toggle('active', isSpinning);
+            if (spinText) spinText.textContent = isSpinning ? 'Rotating...' : 'Turntable';
+        }
+
         function clearViewer() {
-            if (viewer) { viewer.clear(); viewer = null; }
+            if (viewer) {
+                if (isSpinning) {
+                    try { viewer.spin(false); } catch(e) {}
+                }
+                if (viewer.removeAllSurfaces) {
+                    try { viewer.removeAllSurfaces(); } catch(e) {}
+                }
+                viewer.clear();
+                viewer = null;
+            }
+            isSpinning = false;
+            isSurfaceOn = false;
+            surfaceObj = null;
+            updateUIButtons();
             const statusEl = document.getElementById('statusText');
             statusEl.style.display = 'block';
             statusEl.textContent = 'Enter a protein name or PDB ID to begin.';
             document.getElementById('proteinInfo').classList.add('hidden');
-            document.getElementById('controlPanel').classList.add('hidden');
+            document.getElementById('palettePanel')?.classList.add('hidden');
+            document.getElementById('controlPanel')?.classList.add('hidden');
             document.getElementById('pdbInput').value = '';
             document.getElementById('altStructuresBar')?.classList.add('hidden');
             const chips = document.getElementById('altStructuresChips');
@@ -920,7 +1253,7 @@
                 accent: "#3B82F6",
                 active: hasPDB || Boolean(inputVal),
                 summary: hasPDB 
-                    ? `PDB: ${infoMap['PDB ID']} · ${infoMap['Organism'] || ''} (${infoMap['Resolution'] || ''})`
+                    ? `PDB: ${infoMap['PDB ID']} · ${infoMap['Source Organism'] || ''} (${infoMap['Resolution'] || ''})`
                     : (inputVal ? `PDB query: ${inputVal}` : "Awaiting protein query or PDB ID"),
                 quickPrompts: [
                     "Explain the primary biological function & active site of this protein",
@@ -929,10 +1262,13 @@
                 ],
                 data: {
                     activePdbId: infoMap['PDB ID'] || inputVal || null,
-                    proteinTitle: infoMap['Title'] || null,
+                    proteinTitle: infoMap['Structure Title'] || null,
                     experimentalMethod: infoMap['Method'] || null,
                     resolution: infoMap['Resolution'] || null,
-                    sourceOrganism: infoMap['Organism'] || null
+                    sourceOrganism: infoMap['Source Organism'] || null,
+                    displayMode: currentMode,
+                    colorScheme: currentColor,
+                    surfaceVisible: isSurfaceOn
                 }
             };
         };
