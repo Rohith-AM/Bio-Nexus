@@ -1,14 +1,9 @@
+/* api/chat.js - Dr. Nexus Core powered by Gemini */
+
 const GEMINI_MODELS = [
   "gemini-4-hydrogen",
   "gemini-3.5-flash-lite",
 ];
-
-const GROQ_MODELS = [
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant",
-];
-
-
 
 function buildSystemInstruction(context) {
   let text = `You are Dr. Nexus, the AI Biology Research Assistant for Project Bio-Nexus.
@@ -68,35 +63,6 @@ async function callGemini({ apiKey, model, systemInstruction, message }) {
   };
 }
 
-async function callGroq({ apiKey, model, systemInstruction, message }) {
-  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: systemInstruction },
-        { role: "user", content: message },
-      ],
-      temperature: 0.2,
-      max_tokens: 700,
-    }),
-  });
-
-  const data = await res.json();
-  const reply = data.choices?.[0]?.message?.content?.trim();
-
-  if (res.ok && reply) return { ok: true, reply, model };
-  return {
-    ok: false,
-    status: res.status,
-    error: data.error?.message || `Groq HTTP ${res.status}`,
-  };
-}
-
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ error: "Method Not Allowed" });
@@ -111,60 +77,38 @@ export default async function handler(req, res) {
     }
 
     const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
-    const groqKey = process.env.GROQ_API_KEY;
-
-    if (!geminiKey && !groqKey) {
+    if (!geminiKey) {
       return res.status(200).json({
-        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` or `GROQ_API_KEY` in server environment variables.",
+        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` in Vercel environment variables and redeploy.",
       });
     }
 
     const systemInstruction = buildSystemInstruction(context);
-    const chain = [];
+    const models = [];
 
-    if (typeof requestedModel === "string" && requestedModel.trim()) {
-      const m = requestedModel.trim();
-      chain.push({ provider: m.startsWith("gemini-") ? "gemini" : "groq", model: m });
+    if (typeof requestedModel === "string" && requestedModel.trim().startsWith("gemini-")) {
+      models.push(requestedModel.trim());
+    }
+    for (const model of GEMINI_MODELS) {
+      if (!models.includes(model)) models.push(model);
     }
 
-    if (geminiKey) {
-      for (const model of GEMINI_MODELS) chain.push({ provider: "gemini", model });
-    }
-
-    if (groqKey) {
-      for (const model of GROQ_MODELS) chain.push({ provider: "groq", model });
-    }
-
-
-    const seen = new Set();
     const errors = [];
 
-    for (const step of chain) {
-      const key = `${step.provider}:${step.model}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-
-      if (step.provider === "gemini" && !geminiKey) continue;
-      if (step.provider === "groq" && !groqKey) continue;
-
+    for (const model of models) {
       try {
-        const result =
-          step.provider === "gemini"
-            ? await callGemini({ apiKey: geminiKey, model: step.model, systemInstruction, message })
-            : await callGroq({ apiKey: groqKey, model: step.model, systemInstruction, message });
-
+        const result = await callGemini({ apiKey: geminiKey, model, systemInstruction, message });
         if (result.ok) {
           return res.status(200).json({ reply: result.reply, model: result.model });
         }
-
-        errors.push(`${step.model}: ${result.error}`);
+        errors.push(`${model}: ${result.error}`);
       } catch (err) {
-        errors.push(`${step.model}: ${err.message}`);
+        errors.push(`${model}: ${err.message}`);
       }
     }
 
     return res.status(200).json({
-      reply: `**Neural Link Error:** ${errors.join(" | ") || "All configured models failed."}`,
+      reply: `**Neural Link Error:** ${errors.join(" | ") || "Gemini request failed."}`,
     });
   } catch (err) {
     return res.status(200).json({
@@ -172,4 +116,3 @@ export default async function handler(req, res) {
     });
   }
 }
-
