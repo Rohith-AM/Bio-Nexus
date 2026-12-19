@@ -1,8 +1,8 @@
-/* api/chat.js - Dr. Nexus Core powered by Gemini */
+/* api/chat.js - Dr. Nexus Core powered by Gemini Interactions API */
 
 const GEMINI_MODELS = [
-  "gemini-4-hydrogen",
-  "gemini-3.5-flash-lite",
+  { model: "gemini-3.5-flash-lite", thinkingLevel: "minimal" },
+  { model: "gemini-4-hydrogen", thinkingLevel: "low" },
 ];
 
 function buildSystemInstruction(context) {
@@ -32,26 +32,32 @@ DIRECTIVES:
   return text;
 }
 
-async function callGemini({ apiKey, model, systemInstruction, message }) {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
-  const config = {
-    system_instruction: { parts: [{ text: systemInstruction }] },
-    contents: [{ role: "user", parts: [{ text: message }] }],
-    generationConfig: { temperature: 0.2, maxOutputTokens: 700 },
-  };
-
-  const res = await fetch(url, {
+async function callGemini({ apiKey, model, thinkingLevel, systemInstruction, message }) {
+  const res = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       "x-goog-api-key": apiKey,
+      "Api-Revision": "2026-05-20",
     },
-    body: JSON.stringify(config),
+    body: JSON.stringify({
+      model,
+      input: message,
+      system_instruction: systemInstruction,
+      store: false,
+      generation_config: {
+        thinking_level: thinkingLevel,
+        max_output_tokens: 700,
+      },
+    }),
   });
 
   const data = await res.json();
-  const reply = data.candidates?.[0]?.content?.parts
-    ?.map((p) => p.text || "")
+  const reply = (data.steps || [])
+    .filter((s) => s.type === "model_output")
+    .flatMap((s) => s.content || [])
+    .filter((c) => c.type === "text")
+    .map((c) => c.text || "")
     .join("")
     .trim();
 
@@ -84,20 +90,29 @@ export default async function handler(req, res) {
     }
 
     const systemInstruction = buildSystemInstruction(context);
-    const models = [];
+    const candidates = [];
 
     if (typeof requestedModel === "string" && requestedModel.trim().startsWith("gemini-")) {
-      models.push(requestedModel.trim());
+      const m = requestedModel.trim();
+      candidates.push({ model: m, thinkingLevel: m.includes("flash-lite") ? "minimal" : "low" });
     }
-    for (const model of GEMINI_MODELS) {
-      if (!models.includes(model)) models.push(model);
+    for (const entry of GEMINI_MODELS) {
+      if (!candidates.some((c) => c.model === entry.model)) {
+        candidates.push(entry);
+      }
     }
 
     const errors = [];
 
-    for (const model of models) {
+    for (const { model, thinkingLevel } of candidates) {
       try {
-        const result = await callGemini({ apiKey: geminiKey, model, systemInstruction, message });
+        const result = await callGemini({
+          apiKey: geminiKey,
+          model,
+          thinkingLevel,
+          systemInstruction,
+          message,
+        });
         if (result.ok) {
           return res.status(200).json({ reply: result.reply, model: result.model });
         }
