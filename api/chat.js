@@ -3,10 +3,7 @@ const GEMINI_MODELS = [
   "gemini-4-hydrogen",
 ];
 
-const GROQ_MODELS = [
-  "openai/gpt-oss-120b",
-  "openai/gpt-oss-20b",
-];
+
 
 function buildSystemInstruction(context) {
   let text = `You are Dr. Nexus, the AI Biology Research Assistant for Project Bio-Nexus.
@@ -117,7 +114,7 @@ export default async function handler(req, res) {
 
     if (!geminiKey && !groqKey) {
       return res.status(200).json({
-        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` (and optional `GROQ_API_KEY`) in server environment variables.",
+        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` in server environment variables.",
       });
     }
 
@@ -126,15 +123,13 @@ export default async function handler(req, res) {
 
     if (typeof requestedModel === "string" && requestedModel.trim()) {
       const m = requestedModel.trim();
-      chain.push({ provider: m.startsWith("gemini-") ? "gemini" : "groq", model: m });
+      chain.push({ provider: m.startsWith("gemini-") ? "gemini" : model: m });
     }
 
     if (geminiKey) {
       for (const model of GEMINI_MODELS) chain.push({ provider: "gemini", model });
     }
-    if (groqKey) {
-      for (const model of GROQ_MODELS) chain.push({ provider: "groq", model });
-    }
+
 
     const seen = new Set();
     let lastError = null;
