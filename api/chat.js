@@ -1,6 +1,11 @@
 const GEMINI_MODELS = [
-  "gemini-3.8-flash",
   "gemini-4-hydrogen",
+  "gemini-3.5-flash-lite",
+];
+
+const GROQ_MODELS = [
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
 ];
 
 
@@ -33,16 +38,12 @@ DIRECTIVES:
 }
 
 async function callGemini({ apiKey, model, systemInstruction, message }) {
-  const url = `https://googleapis.com{encodeURIComponent(model)}:generateContent`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const config = {
     system_instruction: { parts: [{ text: systemInstruction }] },
     contents: [{ role: "user", parts: [{ text: message }] }],
-    generationConfig: { maxOutputTokens: 700 },
+    generationConfig: { temperature: 0.2, maxOutputTokens: 700 },
   };
-
-  if (model === "gemini-3.8-flash") {
-    config.generationConfig.temperature = 0.2;
-  }
 
   const res = await fetch(url, {
     method: "POST",
@@ -114,7 +115,7 @@ export default async function handler(req, res) {
 
     if (!geminiKey && !groqKey) {
       return res.status(200).json({
-        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` in server environment variables.",
+        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` or `GROQ_API_KEY` in server environment variables.",
       });
     }
 
@@ -123,11 +124,15 @@ export default async function handler(req, res) {
 
     if (typeof requestedModel === "string" && requestedModel.trim()) {
       const m = requestedModel.trim();
-      chain.push({ provider: m.startsWith("gemini-") ? "gemini" : model: m });
+      chain.push({ provider: m.startsWith("gemini-") ? "gemini" : "groq", model: m });
     }
 
     if (geminiKey) {
       for (const model of GEMINI_MODELS) chain.push({ provider: "gemini", model });
+    }
+
+    if (groqKey) {
+      for (const model of GROQ_MODELS) chain.push({ provider: "groq", model });
     }
 
 
