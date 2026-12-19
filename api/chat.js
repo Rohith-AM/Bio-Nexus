@@ -110,7 +110,7 @@ export default async function handler(req, res) {
       return res.status(400).json({ error: "Message is required" });
     }
 
-    const geminiKey = process.env.GEMINI_API_KEY;
+    const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     const groqKey = process.env.GROQ_API_KEY;
 
     if (!geminiKey && !groqKey) {
@@ -137,7 +137,7 @@ export default async function handler(req, res) {
 
 
     const seen = new Set();
-    let lastError = null;
+    const errors = [];
 
     for (const step of chain) {
       const key = `${step.provider}:${step.model}`;
@@ -157,15 +157,14 @@ export default async function handler(req, res) {
           return res.status(200).json({ reply: result.reply, model: result.model });
         }
 
-        lastError = `${step.model}: ${result.error}`;
-        if (result.status === 401 || result.status === 403) continue;
+        errors.push(`${step.model}: ${result.error}`);
       } catch (err) {
-        lastError = `${step.model}: ${err.message}`;
+        errors.push(`${step.model}: ${err.message}`);
       }
     }
 
     return res.status(200).json({
-      reply: `**Neural Link Error:** ${lastError || "All configured models failed."}`,
+      reply: `**Neural Link Error:** ${errors.join(" | ") || "All configured models failed."}`,
     });
   } catch (err) {
     return res.status(200).json({
