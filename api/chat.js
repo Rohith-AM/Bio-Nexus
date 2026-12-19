@@ -1,109 +1,176 @@
-/* api/chat.js - Dr. Nexus Core powered by Groq (Llama 3.3 70B & 3.1 8B) */
-
-const ACTIVE_GROQ_MODELS = [
-  "llama-3.3-70b-versatile",
-  "llama-3.1-8b-instant"
+const GEMINI_MODELS = [
+  "gemini-3.8-flash",
+  "gemini-4-hydrogen",
 ];
 
+const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+];
+
+function buildSystemInstruction(context) {
+  let text = `You are Dr. Nexus, the AI Biology Research Assistant for Project Bio-Nexus.
+
+CORE IDENTITY:
+- Role: Biology Research Assistant & Bioinformatics Tutor.
+- Audience: Undergraduate biology students, lab researchers, and field biologists.
+- Style: Scientific, concise, state units and assumptions, and say when unsure.
+- Scope: Genetics, Molecular Biology, Biochemistry, Bioinformatics, and Ecology.`;
+
+  if (context && context.tool) {
+    const screenData = JSON.stringify(context.data || {}).slice(0, 6000);
+    text += `
+
+=== USER ACTIVE WORKSPACE CONTEXT ===
+- Tool Page: ${context.tool}
+- Live Summary: ${context.summary || "Active"}
+- Data on Screen: ${screenData}
+
+DIRECTIVES:
+1. Analyze the exact screen data above when asked about the current sequence, protein, or cut sites.
+2. Do not ask the user to paste data already present above.
+3. Explain biological meaning clearly; flag any estimate vs exact calculation.`;
+  }
+
+  return text;
+}
+
+async function callGemini({ apiKey, model, systemInstruction, message }) {
+  const url = `https://googleapis.com{encodeURIComponent(model)}:generateContent`;
+  const config = {
+    system_instruction: { parts: [{ text: systemInstruction }] },
+    contents: [{ role: "user", parts: [{ text: message }] }],
+    generationConfig: { maxOutputTokens: 700 },
+  };
+
+  if (model === "gemini-3.8-flash") {
+    config.generationConfig.temperature = 0.2;
+  }
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey,
+    },
+    body: JSON.stringify(config),
+  });
+
+  const data = await res.json();
+  const reply = data.candidates?.[0]?.content?.parts
+    ?.map((p) => p.text || "")
+    .join("")
+    .trim();
+
+  if (res.ok && reply) return { ok: true, reply, model };
+  return {
+    ok: false,
+    status: res.status,
+    error: data.error?.message || `Gemini HTTP ${res.status}`,
+  };
+}
+
+async function callGroq({ apiKey, model, systemInstruction, message }) {
+  const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${apiKey}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model,
+      messages: [
+        { role: "system", content: systemInstruction },
+        { role: "user", content: message },
+      ],
+      temperature: 0.2,
+      max_tokens: 700,
+    }),
+  });
+
+  const data = await res.json();
+  const reply = data.choices?.[0]?.message?.content?.trim();
+
+  if (res.ok && reply) return { ok: true, reply, model };
+  return {
+    ok: false,
+    status: res.status,
+    error: data.error?.message || `Groq HTTP ${res.status}`,
+  };
+}
+
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method Not Allowed' });
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "Method Not Allowed" });
   }
 
   try {
-    const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
+    const body = typeof req.body === "string" ? JSON.parse(req.body) : req.body || {};
     const { message, context, model: requestedModel } = body;
 
-    if (!message) {
-      return res.status(400).json({ error: 'Message is required' });
+    if (!message || typeof message !== "string") {
+      return res.status(400).json({ error: "Message is required" });
     }
 
-    const apiKey = process.env.GROQ_API_KEY;
-    if (!apiKey || apiKey === 'your-groq-api-key-here') {
+    const geminiKey = process.env.GEMINI_API_KEY;
+    const groqKey = process.env.GROQ_API_KEY;
+
+    if (!geminiKey && !groqKey) {
       return res.status(200).json({
-        reply: "⚠️ **Neural Link Standby:** `GROQ_API_KEY` is not configured in environment variables. Please add a valid Groq API key (from console.groq.com) to your settings."
+        reply: "**Neural Link Standby:** Set `GEMINI_API_KEY` (and optional `GROQ_API_KEY`) in server environment variables.",
       });
     }
 
-    // Dynamic Persona & Context Grounding
-    let systemInstruction = `You are Dr. Nexus, the specialized AI Biology Research Assistant for 'Project Bio-Nexus' (an open-source biology research platform).
+    const systemInstruction = buildSystemInstruction(context);
+    const chain = [];
 
-CORE IDENTITY:
-- Role: Expert Biology Research Assistant & Bioinformatics Tutor.
-- Target User: Undergraduate biology students, lab researchers, and field biologists.
-- Tone: Scientific, precise, concise, fast, and intellectually encouraging.
-- Focus: Genetics, Molecular Biology, Biochemistry, Bioinformatics, and Ecology.`;
-
-    if (context && context.tool) {
-      systemInstruction += `\n\n=== USER ACTIVE WORKSPACE CONTEXT ===
-- Tool Page: ${context.tool}
-- Live Summary: ${context.summary || 'Active'}
-- Data on Screen:
-${JSON.stringify(context.data || {}, null, 2)}
-
-CRITICAL DIRECTIVES:
-1. The user is looking at the screen data above RIGHT NOW.
-2. If they ask "analyze my sequence", "explain this protein", "what are the cut sites", or similar, analyze the EXACT data from their screen above.
-3. NEVER tell the user "Please provide your sequence" or "Paste your PDB ID" if that information is already in the context data above.
-4. Provide concrete biological explanations, calculations (e.g., Tm estimation, GC ratio implications, migration behavior), or clinical relevance.`;
+    if (typeof requestedModel === "string" && requestedModel.trim()) {
+      const m = requestedModel.trim();
+      chain.push({ provider: m.startsWith("gemini-") ? "gemini" : "groq", model: m });
     }
 
-    // Candidate models to attempt: requested model first, then active verified models
-    const candidateModels = [];
-    if (requestedModel && typeof requestedModel === 'string' && requestedModel.trim()) {
-      candidateModels.push(requestedModel.trim());
+    if (geminiKey) {
+      for (const model of GEMINI_MODELS) chain.push({ provider: "gemini", model });
     }
-    ACTIVE_GROQ_MODELS.forEach(m => {
-      if (!candidateModels.includes(m)) candidateModels.push(m);
-    });
+    if (groqKey) {
+      for (const model of GROQ_MODELS) chain.push({ provider: "groq", model });
+    }
 
+    const seen = new Set();
     let lastError = null;
 
-    for (const modelToTry of candidateModels) {
+    for (const step of chain) {
+      const key = `${step.provider}:${step.model}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      if (step.provider === "gemini" && !geminiKey) continue;
+      if (step.provider === "groq" && !groqKey) continue;
+
       try {
-        const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            "Authorization": `Bearer ${apiKey}`,
-            "Content-Type": "application/json"
-          },
-          body: JSON.stringify({
-            model: modelToTry,
-            messages: [
-              { role: "system", content: systemInstruction },
-              { role: "user", content: message }
-            ],
-            temperature: 0.6,
-            max_tokens: 1024
-          })
-        });
+        const result =
+          step.provider === "gemini"
+            ? await callGemini({ apiKey: geminiKey, model: step.model, systemInstruction, message })
+            : await callGroq({ apiKey: groqKey, model: step.model, systemInstruction, message });
 
-        const data = await response.json();
-
-        if (response.ok && data.choices?.[0]?.message?.content) {
-          return res.status(200).json({ reply: data.choices[0].message.content });
+        if (result.ok) {
+          return res.status(200).json({ reply: result.reply, model: result.model });
         }
 
-        const errorMsg = data.error?.message || `HTTP ${response.status}`;
-        lastError = errorMsg;
-
-        if (response.status === 401) {
-          return res.status(200).json({
-            reply: `⚠️ **Neural Link Auth Error:** Your Groq API key is invalid or unauthorized. Please verify your API key at console.groq.com.`
-          });
-        }
-      } catch (reqErr) {
-        lastError = reqErr.message;
+        lastError = `${step.model}: ${result.error}`;
+        if (result.status === 401 || result.status === 403) continue;
+      } catch (err) {
+        lastError = `${step.model}: ${err.message}`;
       }
     }
 
     return res.status(200).json({
-      reply: `⚠️ **Neural Link Error:** ${lastError || "Could not complete inference with Groq models."}`
+      reply: `**Neural Link Error:** ${lastError || "All configured models failed."}`,
     });
-
-  } catch (error) {
+  } catch (err) {
     return res.status(200).json({
-      reply: `🔥 **System Exception:** ${error.message}`
+      reply: `**System Exception:** ${err.message}`,
     });
   }
 }
+
